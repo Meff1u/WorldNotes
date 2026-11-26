@@ -26,7 +26,7 @@ export const execute = async (app) => {
         const id = app.createId("p");
         return {
             version: app.constants.dataVersion,
-            settings: { theme: document.documentElement.dataset.theme || "dark" },
+            settings: { theme: document.documentElement.dataset.theme || "dark", randomSpin: true },
             activeProfile: id,
             profiles: { [id]: app.createEmptyProfile() },
             deletedProfiles: {},
@@ -73,6 +73,7 @@ export const execute = async (app) => {
         store.profiles = {};
 
         if (["light", "dark"].includes(data.settings?.theme)) store.settings.theme = data.settings.theme;
+        if (typeof data.settings?.randomSpin === "boolean") store.settings.randomSpin = data.settings.randomSpin;
 
         if (data.profiles) {
             for (const [id, profile] of Object.entries(data.profiles)) {

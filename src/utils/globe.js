@@ -1,7 +1,7 @@
 import Globe from "globe.gl";
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial } from "three";
 import { feature } from "topojson-client";
-import { geoArea, geoBounds, geoCentroid, geoContains } from "d3-geo";
+import { geoArea, geoBounds, geoCentroid, geoContains, geoDistance } from "d3-geo";
 import countryLabels from "../libs/countryLabels.json";
 
 export const execute = async (app) => {
@@ -64,6 +64,7 @@ export const execute = async (app) => {
         return (custom.length ? custom : [colors.land]).map((base) => {
             const own = custom.length > 0;
 
+            if (country === app.spinCountry) return own ? app.mixColors(base, "#ffffff", 0.45) : app.mixColors(base, colors.accent, 0.8);
             if (country === app.selected) return own ? app.mixColors(base, "#ffffff", 0.18) : app.mixColors(base, colors.accent, 0.5);
             if (country === app.hovered) return own ? app.mixColors(base, "#ffffff", 0.1) : app.mixColors(base, colors.accent, 0.22);
 
@@ -527,6 +528,96 @@ export const execute = async (app) => {
     app.focusCountry = function (country) {
         const { lat, lng, altitude } = country.view;
         app.globe.pointOfView({ lat, lng, altitude: app.fitAltitude(altitude) }, app.constants.view.transition);
+    };
+
+    let spin = null;
+
+    // The drawn country is decided before the animation starts. The globe spins at a fixed wide view and slows down
+    // like a roulette wheel while visible candidates light up, so neither the tilt nor the zoom gives the result away;
+    // only after it stops does the camera zoom in on the drawn country
+    app.spinToCountry = function (country, candidates) {
+        app.stopSpin();
+        app.clearSelection();
+
+        const animate = app.store.settings.randomSpin && candidates.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!animate) return app.selectCountry(country, true);
+
+        const { duration, turnTime } = app.constants.spin;
+        const start = app.globe.pointOfView();
+        const view = {
+            lat: Math.max(-30, Math.min(30, start.lat)),
+            altitude: Math.max(start.altitude, app.fitAltitude(app.constants.view.initial.altitude)),
+        };
+        // Always east, a full turn every turnTime, and stopping with the drawn country in front of the camera
+        const turns = Math.max(1, Math.round(duration / turnTime));
+        const deltaLng = ((((country.view.lng - start.lng) % 360) + 360) % 360) + 360 * turns;
+        const began = performance.now();
+        let nextFlash = 0;
+
+        const step = (now) => {
+            const t = Math.min(1, (now - began) / duration);
+            const eased = 1 - (1 - t) ** 3;
+            // The camera settles into the wide view during the first 15% of the spin
+            const settle = Math.min(1, t / 0.15);
+            const lat = start.lat + (view.lat - start.lat) * settle;
+            const lng = start.lng + deltaLng * eased;
+            const altitude = start.altitude + (view.altitude - start.altitude) * settle;
+
+            app.globe.pointOfView({ lat, lng, altitude }, 0);
+            if (t >= 1) return app.finishSpin();
+
+            // Flashes start every few frames and stretch to half a second, near the end only the drawn country is lit
+            if (now - began >= nextFlash) {
+                app.flashCountry(t > 0.92 ? country : app.findVisibleCandidate(candidates, lat, lng));
+                nextFlash = now - began + 40 + 460 * t ** 2;
+            }
+
+            spin.frame = requestAnimationFrame(step);
+        };
+
+        // Any click, scroll or key press skips straight to the result
+        const skip = () => app.finishSpin();
+        spin = { country, skip, frame: requestAnimationFrame(step) };
+        for (const type of ["pointerdown", "wheel", "keydown"]) window.addEventListener(type, skip, { capture: true });
+    };
+
+    // A random candidate on the visible side of the globe near the camera's center, or none while the camera is over
+    // the ocean or the candidates are all on the far side
+    app.findVisibleCandidate = function (candidates, lat, lng) {
+        const visible = candidates.filter(
+            (candidate) => candidate !== app.spinCountry && geoDistance([candidate.view.lng, candidate.view.lat], [lng, lat]) < app.constants.spin.reach,
+        );
+        return visible.length ? visible[Math.floor(Math.random() * visible.length)] : null;
+    };
+
+    app.flashCountry = function (country) {
+        const previous = app.spinCountry;
+        if (country === previous) return;
+
+        app.spinCountry = country;
+        app.refreshCountry(previous);
+        app.refreshCountry(country);
+
+        // Tiny countries are invisible from far away, so they get the pulsing marker while lit
+        const marker = country?.view.small ? [{ ...country.view, maxRadius: Math.max(0.5, country.view.span * 0.7) }] : [];
+        app.globe.ringsData(marker);
+    };
+
+    app.stopSpin = function () {
+        if (!spin) return;
+
+        cancelAnimationFrame(spin.frame);
+        for (const type of ["pointerdown", "wheel", "keydown"]) window.removeEventListener(type, spin.skip, { capture: true });
+        spin = null;
+        app.flashCountry(null);
+    };
+
+    app.finishSpin = function () {
+        if (!spin) return;
+
+        const { country } = spin;
+        app.stopSpin();
+        app.selectCountry(country, true);
     };
 
     app.zoomBy = function (factor) {

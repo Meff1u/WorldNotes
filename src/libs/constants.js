@@ -17,6 +17,7 @@ export default {
         transition: 900,
         smallArea: 0.0004,
     },
+    spin: { duration: 8000, turnTime: 4500, reach: 0.9 },
     altitude: {
         base: 0.003,
         border: 0.0036,

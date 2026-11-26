@@ -685,6 +685,23 @@ svg {
     flex: 1;
 }
 
+.dialog-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.dialog-check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
 .button {
     height: 36px;
     padding: 0 14px;

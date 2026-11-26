@@ -11,6 +11,7 @@ export const execute = async (app) => {
             "random-cancel",
             "random-groups",
             "random-group-options",
+            "random-spin",
             "theme",
             "theme-value",
             "import",
@@ -40,6 +41,11 @@ export const execute = async (app) => {
         });
 
         elements["random-cancel"].addEventListener("click", () => app.closeDialog(elements["random-dialog"]));
+
+        elements["random-spin"].addEventListener("change", () => {
+            app.store.settings.randomSpin = elements["random-spin"].checked;
+            app.saveState();
+        });
 
         elements["settings-toggle"].addEventListener("click", () => (app.isSettingsOpen() ? app.closeSettings() : app.openSettings()));
 
@@ -164,6 +170,7 @@ export const execute = async (app) => {
             option.querySelector(".option-count").textContent = app.plural(count, "country");
         }
 
+        elements["random-spin"].checked = app.store.settings.randomSpin;
         app.openDialog(elements["random-dialog"]);
         elements["random-dialog"].querySelector(".option:not(:disabled)")?.focus();
     };
@@ -173,7 +180,7 @@ export const execute = async (app) => {
         const fresh = candidates.length > 1 ? candidates.filter((country) => country !== app.selected) : candidates;
         const country = fresh[Math.floor(Math.random() * fresh.length)];
 
-        if (country) app.selectCountry(country, true);
+        if (country) app.spinToCountry(country, candidates);
     };
 
     app.openResetDialog = function () {
